@@ -217,7 +217,7 @@ const CATS = [ // [aqi lo, aqi hi, name, short name, colour]
   [301, 500, "Hazardous",                      "Hazardous",      css("--aqi-hazard")],
 ];
 const NAMES = { outdoor: "Outdoor", hall: "Hall", cabin: "Cabin" };
-const STALE_MIN = { outdoor: 180, hall: 15, cabin: 15 };
+const STALE_MIN = { outdoor: 180, hall: 30, cabin: 30 };
 
 function usAqi(c) {
   if (c == null) return null;
@@ -260,7 +260,7 @@ function paint(key, r) {
   q(".pm strong").textContent = Math.round(r.pm25);
   q(".note").textContent = off
     ? (key === "outdoor" ? "Last CPCB reading " : "Monitor offline, last reading ") + (t ? (ageMin > 1440 ? fmtDay(t) : fmtTime(t)) : "")
-    : (key === "outdoor" ? "24-hour average, CPCB reading of " + fmtTime(t) : "Live, updated every minute");
+    : (key === "outdoor" ? "24-hour average, CPCB reading of " + fmtTime(t) : "Live, reading of " + fmtTime(t));
   el.classList.toggle("off", off);
   return { key, v, colour: c[4], off };
 }
