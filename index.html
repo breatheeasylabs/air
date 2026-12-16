@@ -121,7 +121,7 @@
   .phone .gain { font-size: 12px; }
   .phone .gain b { font-size: 30px; }
   .phone .scale { margin-top: 28px; }
-  .phone .pins { height: 62px; }
+  .phone .pins { height: 96px; }
   .phone .pin span { font-size: 12px; padding: 3px 8px; border-radius: 10px; }
   .phone .pin i { width: 2px; }
   .phone .bar { gap: 3px; }
@@ -270,9 +270,10 @@ function drawPins(list) {
   let lastPos = -100, level = 0;
   document.getElementById("pins").innerHTML = list.map(p => {
     const x = pos(p.v);
-    level = x - lastPos < 9 ? level + 1 : 0;   // lift a pin that would overlap its neighbour
+    const ph = document.body.classList.contains("phone");
+    level = x - lastPos < (ph ? 26 : 9) ? level + 1 : 0;   // lift a pin that would overlap its neighbour
     lastPos = x;
-    return `<div class="pin" style="left:${x}%;--c:${p.colour};--stem:${18 + level * 40}px;opacity:${p.off ? .45 : 1}">
+    return `<div class="pin" style="left:${x}%;--c:${p.colour};--stem:${18 + level * (document.body.classList.contains("phone") ? 26 : 40)}px;opacity:${p.off ? .45 : 1}">
               <span>${NAMES[p.key]} ${p.v}</span><i></i></div>`;
   }).join("");
 }
