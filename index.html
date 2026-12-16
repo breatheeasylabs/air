@@ -100,7 +100,7 @@
   .cta { display: none; }
 
   /* phones: stacked, scrollable, with the next step at the bottom */
-  body.phone { overflow: auto; cursor: auto; height: auto; }
+  html.phone, body.phone { overflow: auto; cursor: auto; height: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
   .phone #stage { position: static; width: auto; height: auto; transform: none !important; overflow: visible;
     padding: 20px 18px 28px; background: radial-gradient(700px 420px at 50% -8%, #17343c 0%, var(--bg) 75%); }
   .phone .logo { height: 44px; }
@@ -196,6 +196,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 function fit() {
   const phone = innerWidth < 900 || innerHeight > innerWidth;
   document.body.classList.toggle("phone", phone);
+  document.documentElement.classList.toggle("phone", phone);   // unlock scrolling on the outer page too
   if (phone) return;
   const s = Math.min(innerWidth / 1920, innerHeight / 1080);
   document.getElementById("stage").style.transform = `scale(${s}) translate(-50%, -50%)`;
