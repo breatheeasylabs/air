@@ -18,13 +18,13 @@
     --text: #eef4f5;           /* 16:1 */
     --accent: #34c6e8;         /* stall cyan */
     --leaf: #8cc63f;           /* logo leaf green */
-    /* US AQI categories, one lightness family; all >= 4.7:1 on the cards */
+    /* Indian AQI (CPCB) categories, one lightness family; all >= 4.7:1 on the cards */
     --aqi-good: #34c6e8;
+    --aqi-satisfactory: #9bd35a;
     --aqi-moderate: #f0cf4c;
-    --aqi-sensitive: #fea247;
-    --aqi-unhealthy: #f66d62;
-    --aqi-very: #b58ae6;
-    --aqi-hazard: #e0609a;
+    --aqi-poor: #fea247;
+    --aqi-verypoor: #f66d62;
+    --aqi-severe: #e0609a;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; cursor: none; }
@@ -41,7 +41,7 @@
   .live { display: flex; align-items: center; gap: 14px; font-size: 30px; color: var(--text-muted);
     padding: 12px 24px; border: 2px solid var(--rule); border-radius: 40px; }
   .live b { color: var(--text); font-weight: 700; }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--aqi-unhealthy);
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--aqi-verypoor);
     box-shadow: 0 0 0 0 rgba(246,109,98,.6); animation: ping 2.4s ease-out infinite; }
   @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(246,109,98,.55); } 70%,100% { box-shadow: 0 0 0 12px rgba(246,109,98,0); } }
   @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
@@ -73,7 +73,7 @@
   .note { font-size: 21px; color: var(--text-faint); margin-top: 6px; min-height: 26px; }
   .off .num, .off .cat { opacity: .4; }
   .off::before { opacity: .04; }
-  .off .note { color: var(--aqi-sensitive); }
+  .off .note { color: var(--aqi-poor); }
   .gain { margin-left: auto; align-self: center; text-align: right; font-size: 22px; font-weight: 500;
     color: var(--leaf); line-height: 1.2; display: none; }
   .gain b { display: block; font-size: 60px; font-weight: 800; line-height: 1; }
@@ -150,19 +150,19 @@
   <main>
     <section class="col" id="outdoor">
       <div class="place">Outdoor Delhi</div><div class="src">ITO, CPCB station</div>
-      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div></div>
+      <div class="reading"><div class="num">–</div><div class="unit">AQI</div></div>
       <div class="cat">Waiting for data</div>
       <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
     </section>
     <section class="col" id="hall">
       <div class="place">ACETECH Exhibition Hall</div><div class="src">VaaYoo monitor</div>
-      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div></div>
+      <div class="reading"><div class="num">–</div><div class="unit">AQI</div></div>
       <div class="cat">Waiting for data</div>
       <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
     </section>
     <section class="col" id="cabin">
       <div class="place">Inside the VaaYoo PRO1 cabin</div><div class="src">VaaYoo monitor</div>
-      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div>
+      <div class="reading"><div class="num">–</div><div class="unit">AQI</div>
         <div class="gain"><b id="gainX">–</b>less PM2.5<br>than outside</div></div>
       <div class="cat">Waiting for data</div>
       <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
@@ -204,27 +204,19 @@ document.getElementById("visitBtn").href = SITE_VISIT_URL;
 if (!DEMO) fetch("https://stall-aqi-60085775563.development.catalystserverless.in/server/aqi/?ping=1&src=" +
   encodeURIComponent(SRC) + "&phone=" + (document.body.classList.contains("phone") ? 1 : 0)).catch(() => {});
 
-// US EPA AQI for PM2.5 (2024 breakpoints): [conc lo, conc hi, aqi lo, aqi hi]
-const BP = [[0,9.0,0,50],[9.1,35.4,51,100],[35.5,55.4,101,150],
-            [55.5,125.4,151,200],[125.5,225.4,201,300],[225.5,325.4,301,500]];
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const CATS = [ // [aqi lo, aqi hi, name, short name, colour]
-  [0,   50,  "Good",                           "Good",           css("--aqi-good")],
-  [51,  100, "Moderate",                       "Moderate",       css("--aqi-moderate")],
-  [101, 150, "Unhealthy for sensitive groups", "Sensitive",      css("--aqi-sensitive")],
-  [151, 200, "Unhealthy",                      "Unhealthy",      css("--aqi-unhealthy")],
-  [201, 300, "Very unhealthy",                 "Very unhealthy", css("--aqi-very")],
-  [301, 500, "Hazardous",                      "Hazardous",      css("--aqi-hazard")],
+// Indian National AQI (CPCB) categories: [aqi lo, aqi hi, name, short name, colour]
+const CATS = [
+  [0,   50,  "Good",         "Good",         css("--aqi-good")],
+  [51,  100, "Satisfactory", "Satisfactory", css("--aqi-satisfactory")],
+  [101, 200, "Moderate",     "Moderate",     css("--aqi-moderate")],
+  [201, 300, "Poor",         "Poor",         css("--aqi-poor")],
+  [301, 400, "Very poor",    "Very poor",    css("--aqi-verypoor")],
+  [401, 500, "Severe",       "Severe",       css("--aqi-severe")],
 ];
 const NAMES = { outdoor: "Outdoor", hall: "Hall", cabin: "Cabin" };
 const STALE_MIN = { outdoor: 180, hall: 30, cabin: 30 };
 
-function usAqi(c) {
-  if (c == null) return null;
-  c = Math.floor(c * 10) / 10;
-  for (const [cl, ch, il, ih] of BP) if (c <= ch) return Math.round(il + (c - cl) * (ih - il) / (ch - cl));
-  return 500;
-}
 const catOf = v => CATS.findIndex(c => v <= c[1]) < 0 ? 5 : CATS.findIndex(c => v <= c[1]);
 // position on the equal-band scale, 0-100%
 function pos(v) {
@@ -249,7 +241,7 @@ const fmtDay  = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "sho
 
 function paint(key, r) {
   const el = document.getElementById(key), q = s => el.querySelector(s);
-  const v = usAqi(r && r.pm25);
+  const v = (r && r.aqi != null) ? Math.round(r.aqi) : null;   // the source's own AQI, unchanged
   if (v == null) { el.style.removeProperty("--c"); return null; }
   const c = CATS[catOf(v)], t = parseTime(r.updated);
   const ageMin = t ? (Date.now() - t) / 60000 : Infinity;
@@ -257,7 +249,7 @@ function paint(key, r) {
   el.style.setProperty("--c", c[4]);
   q(".num").textContent = v;
   q(".cat").textContent = c[2];
-  q(".pm strong").textContent = Math.round(r.pm25);
+  q(".pm strong").textContent = r.pm25 != null ? Math.round(r.pm25) : "–";
   q(".note").textContent = off
     ? (key === "outdoor" ? "Last CPCB reading " : "Monitor offline, last reading ") + (t ? (ageMin > 1440 ? fmtDay(t) : fmtTime(t)) : "")
     : (key === "outdoor" ? "24-hour average, CPCB reading of " + fmtTime(t) : "Live, reading of " + fmtTime(t));
@@ -283,7 +275,7 @@ function sample() {
   const ts = `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:00`;
   const hr = `${p(now.getDate())}-${p(now.getMonth()+1)}-${now.getFullYear()} ${p(now.getHours())}:00:00`;
   const u = now.toISOString().replace("T", " ").slice(0, 19);
-  return { outdoor: { pm25: 121, updated: hr }, hall: { pm25: 58, updated: u }, cabin: { pm25: 8, updated: u } };
+  return { outdoor: { aqi: 301, pm25: 121, updated: hr }, hall: { aqi: 97, pm25: 58, updated: u }, cabin: { aqi: 13, pm25: 8, updated: u } };
 }
 
 async function tick() {
@@ -308,7 +300,7 @@ async function tick() {
     if (ok) document.getElementById("gainX").textContent = Math.round(s.outdoor.pm25 / Math.max(s.cabin.pm25, 1)) + "×";
     cab.classList.toggle("show-gain", !!ok);
     document.getElementById("foot").textContent = (DEMO ? "Preview with sample numbers. " : "") +
-      "US AQI calculated from PM2.5 (EPA 2024 breakpoints). Outdoor: CPCB ITO station, updated hourly. Indoor: VaaYoo monitors.";
+      "Indian National AQI (CPCB scale). Outdoor: CPCB ITO station, updated hourly. Indoor: VaaYoo monitors, as on the Airveda dashboard.";
   } catch (e) {
     document.getElementById("foot").textContent = "Reconnecting to the readings…";
   }
