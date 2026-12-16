@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live air quality</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+
+  :root {
+    /* neutrals from the stall's teal wall (#17343c), measured on --bg */
+    --bg: #0b1a1f;
+    --surface: #10252b;
+    --rule: #1f3d45;
+    --text-faint: #6f8a91;     /* 4.8:1 */
+    --text-muted: #9db4ba;     /* 8.2:1 */
+    --text: #eef4f5;           /* 16:1 */
+    --accent: #34c6e8;         /* stall cyan */
+    --leaf: #8cc63f;           /* logo leaf green */
+    /* US AQI categories, one lightness family; all >= 4.7:1 on the cards */
+    --aqi-good: #34c6e8;
+    --aqi-moderate: #f0cf4c;
+    --aqi-sensitive: #fea247;
+    --aqi-unhealthy: #f66d62;
+    --aqi-very: #b58ae6;
+    --aqi-hazard: #e0609a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; cursor: none; }
+
+  /* fixed 1920x1080 stage (a 55" TV), scaled to fit any screen */
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+    transform-origin: 0 0; color: var(--text); overflow: hidden;
+    font-family: Figtree, "Avenir Next", Avenir, "Segoe UI", Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column; padding: 60px 100px 34px;
+    background: radial-gradient(1500px 760px at 50% -12%, #17343c 0%, var(--bg) 72%); }
+
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .logo { height: 96px; }
+  .live { display: flex; align-items: center; gap: 14px; font-size: 30px; color: var(--text-muted);
+    padding: 12px 24px; border: 2px solid var(--rule); border-radius: 40px; }
+  .live b { color: var(--text); font-weight: 700; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--aqi-unhealthy);
+    box-shadow: 0 0 0 0 rgba(246,109,98,.6); animation: ping 2.4s ease-out infinite; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(246,109,98,.55); } 70%,100% { box-shadow: 0 0 0 12px rgba(246,109,98,0); } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+  /* the three places */
+  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 54px; }
+  .col { position: relative; padding: 40px 44px 36px; border-radius: 28px; background: var(--surface);
+    border: 2px solid transparent; overflow: hidden; }
+  #cabin { border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+    background: linear-gradient(180deg, #12303a 0%, var(--surface) 70%); }
+  /* a soft wash of the category colour behind the number */
+  .col::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(520px 300px at 20% 42%, var(--c, transparent) 0%, transparent 70%);
+    opacity: .13; transition: opacity .8s; }
+  .col > * { position: relative; }
+  .place { font-size: 34px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; line-height: 1.1; }
+  .src { font-size: 23px; color: var(--text-muted); margin-top: 6px; }
+  .reading { display: flex; align-items: baseline; gap: 18px; margin-top: 30px; }
+  .num { font-size: 176px; font-weight: 800; line-height: .86; letter-spacing: -3px;
+    font-variant-numeric: tabular-nums; color: var(--c, var(--text)); transition: color .8s; }
+  .unit { font-size: 24px; color: var(--text-muted); line-height: 1.2; }
+  .cat { display: inline-block; margin-top: 22px; padding: 8px 20px; border-radius: 30px;
+    font-size: 28px; font-weight: 700; white-space: nowrap; color: var(--c, var(--text-muted));
+    background: color-mix(in oklab, var(--c, transparent) 16%, transparent);
+    transition: color .8s, background .8s; }
+  .pm { margin-top: 30px; padding-top: 22px; border-top: 2px solid var(--rule);
+    font-size: 26px; color: var(--text-muted); display: flex; align-items: baseline; gap: 10px; }
+  .pm strong { color: var(--text); font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .note { font-size: 21px; color: var(--text-faint); margin-top: 6px; min-height: 26px; }
+  .off .num, .off .cat { opacity: .4; }
+  .off::before { opacity: .04; }
+  .off .note { color: var(--aqi-sensitive); }
+  .gain { margin-left: auto; align-self: center; text-align: right; font-size: 22px; font-weight: 500;
+    color: var(--leaf); line-height: 1.2; display: none; }
+  .gain b { display: block; font-size: 60px; font-weight: 800; line-height: 1; }
+  .show-gain .gain { display: block; }
+
+  /* the scale: six equal bands, pins show where each place sits */
+  .scale { margin-top: auto; }
+  .pins { position: relative; height: 92px; }
+  .pin { position: absolute; bottom: 0; transform: translateX(-50%); display: flex; flex-direction: column;
+    align-items: center; transition: left 1.4s cubic-bezier(.3,.7,.2,1); }
+  .pin span { font-size: 22px; font-weight: 700; padding: 5px 14px; border-radius: 18px; white-space: nowrap;
+    color: var(--bg); background: var(--c, var(--text)); }
+  .pin i { width: 3px; background: var(--c, var(--text)); height: var(--stem, 18px); }
+  .bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .bar span { height: 20px; border-radius: 10px; }
+  .legend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+  .legend div { font-size: 20px; color: var(--text-muted); display: flex; justify-content: space-between; }
+  .legend small { font-size: 16px; color: var(--text-faint); }
+
+  .tag { text-align: center; font-size: 44px; font-weight: 700; margin-top: 40px; letter-spacing: -.3px;
+    background: linear-gradient(90deg, var(--accent), var(--leaf)); -webkit-background-clip: text; background-clip: text;
+    color: transparent; width: fit-content; margin-left: auto; margin-right: auto; }
+  .foot { text-align: center; font-size: 14px; color: var(--text-faint); margin-top: 14px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <img class="logo" src="logo-white.png" alt="BreatheEasy">
+    <div class="live"><span class="dot"></span><b>Live air quality</b><span id="clock"></span></div>
+  </header>
+
+  <main>
+    <section class="col" id="outdoor">
+      <div class="place">Outdoor Delhi</div><div class="src">ITO, CPCB station</div>
+      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div></div>
+      <div class="cat">Waiting for data</div>
+      <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
+    </section>
+    <section class="col" id="hall">
+      <div class="place">ACETECH Exhibition Hall</div><div class="src">VaaYoo monitor</div>
+      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div></div>
+      <div class="cat">Waiting for data</div>
+      <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
+    </section>
+    <section class="col" id="cabin">
+      <div class="place">Inside the VaaYoo PRO1 cabin</div><div class="src">VaaYoo monitor</div>
+      <div class="reading"><div class="num">–</div><div class="unit">US<br>AQI</div>
+        <div class="gain"><b id="gainX">–</b>less PM2.5<br>than outside</div></div>
+      <div class="cat">Waiting for data</div>
+      <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
+    </section>
+  </main>
+
+  <div class="scale" aria-hidden="true">
+    <div class="pins" id="pins"></div>
+    <div class="bar" id="bar"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="tag">Same city. Same hour. Outdoors vs this room.</div>
+  <div class="foot" id="foot">Connecting…</div>
+</div>
+
+<script>
+// Where the readings come from. Add ?demo=1 to the address to preview with sample live numbers.
+const READINGS_URL = location.hostname === "localhost"
+  ? "/api/readings"
+  : "https://stall-aqi-60085775563.development.catalystserverless.in/server/aqi/";
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.getElementById("stage").style.transform = `scale(${s}) translate(-50%, -50%)`;
+}
+addEventListener("resize", fit); fit();
+
+// US EPA AQI for PM2.5 (2024 breakpoints): [conc lo, conc hi, aqi lo, aqi hi]
+const BP = [[0,9.0,0,50],[9.1,35.4,51,100],[35.5,55.4,101,150],
+            [55.5,125.4,151,200],[125.5,225.4,201,300],[225.5,325.4,301,500]];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const CATS = [ // [aqi lo, aqi hi, name, short name, colour]
+  [0,   50,  "Good",                           "Good",           css("--aqi-good")],
+  [51,  100, "Moderate",                       "Moderate",       css("--aqi-moderate")],
+  [101, 150, "Unhealthy for sensitive groups", "Sensitive",      css("--aqi-sensitive")],
+  [151, 200, "Unhealthy",                      "Unhealthy",      css("--aqi-unhealthy")],
+  [201, 300, "Very unhealthy",                 "Very unhealthy", css("--aqi-very")],
+  [301, 500, "Hazardous",                      "Hazardous",      css("--aqi-hazard")],
+];
+const NAMES = { outdoor: "Outdoor", hall: "Hall", cabin: "Cabin" };
+const STALE_MIN = { outdoor: 180, hall: 15, cabin: 15 };
+
+function usAqi(c) {
+  if (c == null) return null;
+  c = Math.floor(c * 10) / 10;
+  for (const [cl, ch, il, ih] of BP) if (c <= ch) return Math.round(il + (c - cl) * (ih - il) / (ch - cl));
+  return 500;
+}
+const catOf = v => CATS.findIndex(c => v <= c[1]) < 0 ? 5 : CATS.findIndex(c => v <= c[1]);
+// position on the equal-band scale, 0-100%
+function pos(v) {
+  const i = catOf(v), [lo, hi] = CATS[i];
+  const f = Math.max(0, Math.min(1, (Math.min(v, 500) - lo) / (hi - lo)));
+  return (i + f) / 6 * 100;
+}
+
+document.getElementById("bar").innerHTML = CATS.map(c => `<span style="background:${c[4]}"></span>`).join("");
+document.getElementById("legend").innerHTML = CATS.map(c => `<div>${c[3]}<small>${c[1]}</small></div>`).join("");
+
+function parseTime(s) {
+  if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+  if (m) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5]);
+  m = s.match(/^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})/);
+  if (m) return new Date(+m[3], m[2]-1, +m[1], +m[4], +m[5]);
+  return null;
+}
+const fmtTime = d => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const fmtDay  = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+function paint(key, r) {
+  const el = document.getElementById(key), q = s => el.querySelector(s);
+  const v = usAqi(r && r.pm25);
+  if (v == null) { el.style.removeProperty("--c"); return null; }
+  const c = CATS[catOf(v)], t = parseTime(r.updated);
+  const ageMin = t ? (Date.now() - t) / 60000 : Infinity;
+  const off = ageMin > STALE_MIN[key];
+  el.style.setProperty("--c", c[4]);
+  q(".num").textContent = v;
+  q(".cat").textContent = c[2];
+  q(".pm strong").textContent = Math.round(r.pm25);
+  q(".note").textContent = off
+    ? (key === "outdoor" ? "Last CPCB reading " : "Monitor offline, last reading ") + (t ? (ageMin > 1440 ? fmtDay(t) : fmtTime(t)) : "")
+    : (key === "outdoor" ? "24-hour average, CPCB reading of " + fmtTime(t) : "Live, updated every minute");
+  el.classList.toggle("off", off);
+  return { key, v, colour: c[4], off };
+}
+
+function drawPins(list) {
+  list = list.filter(Boolean).sort((a, b) => pos(a.v) - pos(b.v));
+  let lastPos = -100, level = 0;
+  document.getElementById("pins").innerHTML = list.map(p => {
+    const x = pos(p.v);
+    level = x - lastPos < 9 ? level + 1 : 0;   // lift a pin that would overlap its neighbour
+    lastPos = x;
+    return `<div class="pin" style="left:${x}%;--c:${p.colour};--stem:${18 + level * 40}px;opacity:${p.off ? .45 : 1}">
+              <span>${NAMES[p.key]} ${p.v}</span><i></i></div>`;
+  }).join("");
+}
+
+function sample() {
+  const now = new Date(), p = n => String(n).padStart(2, "0");
+  const ts = `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:00`;
+  const hr = `${p(now.getDate())}-${p(now.getMonth()+1)}-${now.getFullYear()} ${p(now.getHours())}:00:00`;
+  return { outdoor: { pm25: 121, updated: hr }, hall: { pm25: 58, updated: ts }, cabin: { pm25: 8, updated: ts } };
+}
+
+async function tick() {
+  document.getElementById("clock").textContent = fmtTime(new Date());
+  try {
+    let s;
+    if (DEMO) s = sample();
+    else {
+      try {
+        s = await (await fetch(READINGS_URL, { cache: "no-store" })).json();
+        localStorage.setItem("lastReadings", JSON.stringify(s));   // keep the last good set on the TV
+      } catch (e) {
+        s = JSON.parse(localStorage.getItem("lastReadings") || "null");
+        if (!s) throw e;
+      }
+    }
+    const got = ["outdoor", "hall", "cabin"].map(k => paint(k, s[k]));
+    drawPins(got);
+    // cabin vs outside: shown only when both readings are current
+    const cab = document.getElementById("cabin");
+    const ok = got[0] && got[2] && !got[2].off && s.cabin.pm25 > 0;
+    if (ok) document.getElementById("gainX").textContent = Math.round(s.outdoor.pm25 / Math.max(s.cabin.pm25, 1)) + "×";
+    cab.classList.toggle("show-gain", !!ok);
+    document.getElementById("foot").textContent = (DEMO ? "Preview with sample numbers. " : "") +
+      "US AQI calculated from PM2.5 (EPA 2024 breakpoints). Outdoor: CPCB ITO station, updated hourly. Indoor: VaaYoo monitors.";
+  } catch (e) {
+    document.getElementById("foot").textContent = "Reconnecting to the readings…";
+  }
+}
+tick(); setInterval(tick, 30000);
+// reload every 6 hours so updates reach the TV without anyone touching it
+setTimeout(() => location.reload(), 6 * 3600 * 1000);
+</script>
+</body>
+</html>
