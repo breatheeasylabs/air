@@ -97,6 +97,47 @@
     background: linear-gradient(90deg, var(--accent), var(--leaf)); -webkit-background-clip: text; background-clip: text;
     color: transparent; width: fit-content; margin-left: auto; margin-right: auto; }
   .foot { text-align: center; font-size: 14px; color: var(--text-faint); margin-top: 14px; }
+  .cta { display: none; }
+
+  /* phones: stacked, scrollable, with the next step at the bottom */
+  body.phone { overflow: auto; cursor: auto; height: auto; }
+  .phone #stage { position: static; width: auto; height: auto; transform: none !important; overflow: visible;
+    padding: 20px 18px 28px; background: radial-gradient(700px 420px at 50% -8%, #17343c 0%, var(--bg) 75%); }
+  .phone .logo { height: 44px; }
+  .phone .live { font-size: 13px; gap: 7px; padding: 6px 12px; border-width: 1px; }
+  .phone .dot { width: 8px; height: 8px; }
+  .phone main { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; }
+  .phone .col { padding: 20px 22px 18px; border-radius: 20px; }
+  .phone .col::before { background: radial-gradient(280px 180px at 20% 40%, var(--c, transparent) 0%, transparent 70%); }
+  .phone .place { font-size: 19px; white-space: normal; }
+  .phone .src { font-size: 13px; margin-top: 3px; }
+  .phone .reading { margin-top: 12px; gap: 10px; }
+  .phone .num { font-size: 76px; letter-spacing: -1.5px; }
+  .phone .unit { font-size: 12px; }
+  .phone .cat { font-size: 15px; margin-top: 10px; padding: 5px 12px; }
+  .phone .pm { margin-top: 14px; padding-top: 12px; font-size: 14px; border-top-width: 1px; gap: 6px; }
+  .phone .pm strong { font-size: 22px; }
+  .phone .note { font-size: 12px; min-height: 0; }
+  .phone .gain { font-size: 12px; }
+  .phone .gain b { font-size: 30px; }
+  .phone .scale { margin-top: 28px; }
+  .phone .pins { height: 62px; }
+  .phone .pin span { font-size: 12px; padding: 3px 8px; border-radius: 10px; }
+  .phone .pin i { width: 2px; }
+  .phone .bar { gap: 3px; }
+  .phone .bar span { height: 10px; border-radius: 5px; }
+  .phone .legend { gap: 3px; margin-top: 6px; }
+  .phone .legend div { font-size: 9.5px; flex-direction: column; line-height: 1.2; }
+  .phone .legend small { font-size: 9px; }
+  .phone .tag { font-size: 22px; margin-top: 26px; text-align: center; }
+  .phone .cta { display: block; margin-top: 26px; padding: 22px; border-radius: 20px; background: var(--surface); text-align: center; }
+  .cta p { margin: 0 0 14px; font-size: 16px; line-height: 1.4; color: var(--text-muted); }
+  .cta p b { color: var(--text); }
+  .cta a.btn { display: block; padding: 15px 18px; border-radius: 14px; background: var(--accent); color: #062029;
+    font-weight: 800; font-size: 17px; text-decoration: none; }
+  .cta a.btn:focus-visible, .cta a.link:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  .cta a.link { display: inline-block; margin-top: 14px; color: var(--accent); font-size: 15px; font-weight: 700; }
+  .phone .foot { font-size: 11px; line-height: 1.4; margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -135,21 +176,33 @@
   </div>
 
   <div class="tag">Same city. Same hour. Outdoors vs this room.</div>
+  <div class="cta">
+    <p><b>Want air like the cabin at home or work?</b><br>Our team will visit, test your air and suggest a fix.</p>
+    <a class="btn" id="visitBtn" href="#">Book a free site visit</a>
+    <a class="link" href="https://myvaayoo.com" target="_blank" rel="noopener">See how the VaaYoo PRO1 works</a>
+  </div>
   <div class="foot" id="foot">Connecting…</div>
 </div>
 
 <script>
 // Where the readings come from. Add ?demo=1 to the address to preview with sample live numbers.
-const READINGS_URL = location.hostname === "localhost"
-  ? "/api/readings"
-  : "https://stall-aqi-60085775563.development.catalystserverless.in/server/aqi/";
+const READINGS_URL = "https://stall-aqi-readings-development.zohostratus.in/readings.json";
+const SITE_VISIT_URL = "https://forms.zohopublic.in/breatheeasyconsultantspvtltd1/form/ContactUs1/formperma/6Epr9qBgsdHHj0nUDo5z-Vq9UHYfqs4yqwWFZYy-xwY";
+const SRC = new URLSearchParams(location.search).get("src") || "direct";
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 function fit() {
+  const phone = innerWidth < 900 || innerHeight > innerWidth;
+  document.body.classList.toggle("phone", phone);
+  if (phone) return;
   const s = Math.min(innerWidth / 1920, innerHeight / 1080);
   document.getElementById("stage").style.transform = `scale(${s}) translate(-50%, -50%)`;
 }
 addEventListener("resize", fit); fit();
+document.getElementById("visitBtn").href = SITE_VISIT_URL;
+// count visits by source (pamphlet QR uses ?src=pamphlet); a one-off tiny ping, never repeated
+if (!DEMO) fetch("https://stall-aqi-60085775563.development.catalystserverless.in/server/aqi/?ping=1&src=" +
+  encodeURIComponent(SRC) + "&phone=" + (document.body.classList.contains("phone") ? 1 : 0)).catch(() => {});
 
 // US EPA AQI for PM2.5 (2024 breakpoints): [conc lo, conc hi, aqi lo, aqi hi]
 const BP = [[0,9.0,0,50],[9.1,35.4,51,100],[35.5,55.4,101,150],
@@ -186,9 +239,9 @@ document.getElementById("legend").innerHTML = CATS.map(c => `<div>${c[3]}<small>
 function parseTime(s) {
   if (!s) return null;
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
-  if (m) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5]);
+  if (m) return new Date(Date.UTC(+m[1], m[2]-1, +m[3], +m[4], +m[5]));            // Airveda: UTC
   m = s.match(/^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})/);
-  if (m) return new Date(+m[3], m[2]-1, +m[1], +m[4], +m[5]);
+  if (m) return new Date(Date.UTC(+m[3], m[2]-1, +m[1], +m[4], +m[5]) - 330 * 60000); // CPCB: India time
   return null;
 }
 const fmtTime = d => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -228,7 +281,8 @@ function sample() {
   const now = new Date(), p = n => String(n).padStart(2, "0");
   const ts = `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:00`;
   const hr = `${p(now.getDate())}-${p(now.getMonth()+1)}-${now.getFullYear()} ${p(now.getHours())}:00:00`;
-  return { outdoor: { pm25: 121, updated: hr }, hall: { pm25: 58, updated: ts }, cabin: { pm25: 8, updated: ts } };
+  const u = now.toISOString().replace("T", " ").slice(0, 19);
+  return { outdoor: { pm25: 121, updated: hr }, hall: { pm25: 58, updated: u }, cabin: { pm25: 8, updated: u } };
 }
 
 async function tick() {
