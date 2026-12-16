@@ -305,7 +305,7 @@ async function tick() {
     document.getElementById("foot").textContent = "Reconnecting to the readings…";
   }
 }
-tick(); setInterval(tick, 30000);
+tick(); setInterval(tick, 10000);
 // reload every 6 hours so updates reach the TV without anyone touching it
 setTimeout(() => location.reload(), 6 * 3600 * 1000);
 </script>
