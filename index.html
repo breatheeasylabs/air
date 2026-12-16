@@ -187,6 +187,8 @@
 <script>
 // Where the readings come from. Add ?demo=1 to the address to preview with sample live numbers.
 const READINGS_URL = "https://stall-aqi-readings-development.zohostratus.in/readings.json";
+// TV only: indoor monitors straight from Airveda every 10 s (phones stay on the saved file, so crowds never reach Airveda)
+const LIVE_URL = "https://stall-aqi-60085775563.development.catalystserverless.in/server/aqi/?live=1";
 const SITE_VISIT_URL = "https://forms.zohopublic.in/breatheeasyconsultantspvtltd1/form/ContactUs1/formperma/6Epr9qBgsdHHj0nUDo5z-Vq9UHYfqs4yqwWFZYy-xwY";
 const SRC = new URLSearchParams(location.search).get("src") || "direct";
 const DEMO = new URLSearchParams(location.search).has("demo");
@@ -286,6 +288,14 @@ async function tick() {
     else {
       try {
         s = await (await fetch(READINGS_URL, { cache: "no-store" })).json();
+        if (!document.body.classList.contains("phone")) {
+          try {
+            const lv = await (await fetch(LIVE_URL, { cache: "no-store", signal: AbortSignal.timeout(6000) })).json();
+            ["hall", "cabin"].forEach(k => {
+              if (lv[k] && lv[k].aqi != null && (!s[k] || !s[k].updated || lv[k].updated >= s[k].updated)) s[k] = lv[k];
+            });
+          } catch (_) { /* live path down: the saved file (at most ~1 min old) still shows */ }
+        }
         localStorage.setItem("lastReadings", JSON.stringify(s));   // keep the last good set on the TV
       } catch (e) {
         s = JSON.parse(localStorage.getItem("lastReadings") || "null");
