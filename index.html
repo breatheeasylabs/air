@@ -19,8 +19,8 @@
     --accent: #34c6e8;         /* stall cyan */
     --leaf: #8cc63f;           /* logo leaf green */
     /* Indian AQI (CPCB) categories, one lightness family; all >= 4.7:1 on the cards */
-    --aqi-good: #34c6e8;
-    --aqi-satisfactory: #9bd35a;
+    --aqi-good: #4fd67f;
+    --aqi-satisfactory: #bfdc55;
     --aqi-moderate: #f0cf4c;
     --aqi-poor: #fea247;
     --aqi-verypoor: #f66d62;
@@ -50,8 +50,11 @@
   main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 54px; }
   .col { position: relative; padding: 40px 44px 36px; border-radius: 28px; background: var(--surface);
     border: 2px solid transparent; overflow: hidden; }
-  #cabin { border-color: color-mix(in oklab, var(--accent) 55%, transparent);
-    background: linear-gradient(180deg, #12303a 0%, var(--surface) 70%); }
+  #cabin { border-color: rgba(120, 205, 110, .55);
+    background: radial-gradient(120% 110% at 100% 0%, #2b6a3c 0%, #17452f 42%, #0f2c26 100%); }
+  #cabin .src, #cabin .unit, #cabin .pm, #cabin .note { color: #b5d0bd; }
+  #cabin .pm { border-top-color: rgba(150, 215, 150, .22); }
+  #cabin.off .note { color: var(--aqi-poor); }
   /* a soft wash of the category colour behind the number */
   .col::before { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(520px 300px at 20% 42%, var(--c, transparent) 0%, transparent 70%);
@@ -119,7 +122,7 @@
   body:not(.phone) .off .num, body:not(.phone) .off .num::after { animation: none; }
   body:not(.phone) .off .num::after { opacity: 0; }
   body:not(.phone) .unit { font-size: 32px; }
-  body:not(.phone) .gain { font-size: 30px; }
+  body:not(.phone) .gain { font-size: 30px; color: var(--text); }
   body:not(.phone) .gain b { font-size: 120px; }
   body:not(.phone) .pm { font-size: 30px; }
   body:not(.phone) .pm strong { font-size: 52px; }
@@ -384,13 +387,65 @@ function drawAir(key, now, dt) {
   }
   g.globalAlpha = 1;
 }
+// Leaves on a breeze in the cabin card. Shown only while the cabin reads Good or Satisfactory.
+function leafSprite(light, dark, blur) {
+  const c = document.createElement("canvas"); c.width = 240; c.height = 140;
+  const g = c.getContext("2d"); if (blur) g.filter = `blur(${blur}px)`;
+  g.translate(20, 70);
+  const half = up => { g.beginPath(); g.moveTo(14, 0); g.bezierCurveTo(48, up * 58, 130, up * 60, 196, up * 4 - 6); g.quadraticCurveTo(110, -10, 14, 0); g.closePath(); };
+  const a = g.createLinearGradient(14, 0, 196, 0); a.addColorStop(0, dark); a.addColorStop(1, light);
+  const b = g.createLinearGradient(14, 0, 196, 0); b.addColorStop(0, dark); b.addColorStop(.35, dark); b.addColorStop(1, light);
+  half(-1); g.fillStyle = a; g.fill();
+  half(1); g.fillStyle = b; g.fill(); g.fillStyle = "rgba(0,30,10,.16)"; g.fill();
+  g.strokeStyle = "rgba(235,255,220,.5)"; g.lineCap = "round"; g.lineWidth = 2.2;
+  g.beginPath(); g.moveTo(-8, 5); g.quadraticCurveTo(40, -8, 190, -6); g.stroke();
+  g.lineWidth = 1; g.strokeStyle = "rgba(235,255,220,.26)";
+  for (let i = 0; i < 6; i++) { const x = 42 + i * 23, l = 27 - Math.abs(i - 2) * 4;
+    g.beginPath(); g.moveTo(x, -5); g.quadraticCurveTo(x + 12, -12 - l * .4, x + 24, -6 - l); g.stroke();
+    g.beginPath(); g.moveTo(x, -5); g.quadraticCurveTo(x + 12, l * .4, x + 24, l - 4); g.stroke(); }
+  return c;
+}
+const LEAF_TONES = [["#b4e26a", "#4f9a35"], ["#8fd46a", "#2f7f3f"], ["#d3ec86", "#6fae3c"]];
+const LEAF_ART = LEAF_TONES.map(t => [leafSprite(t[0], t[1], 5), leafSprite(t[0], t[1], 0)]);
+const leaves = Array.from({ length: 16 }, (_, i) => ({ x: Math.random(), y: (i + Math.random()) / 16,
+  far: i % 2 === 0, tone: i % 3, size: i % 2 ? 62 + Math.random() * 46 : 42 + Math.random() * 30,
+  speed: .75 + Math.random() * .5, f: Math.random() * 6.3 }));
+function drawLeaves(now, dt) {
+  const s = TV.cabin, a = air.cabin; if (!s || !a || catOf(s.v) > 1) return;
+  const g = a.cv.getContext("2d"), w = a.cv.width, h = a.cv.height, t = now / 1000;
+  const gust = 1 + .45 * Math.sin(t / 3.1) + .25 * Math.sin(t / 1.3);
+  // the breeze itself: three faint ribbons of light
+  g.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    const y = h * (.24 + i * .27), x = ((t * (90 + i * 22) + i * 370) % (w + 760)) - 560;
+    const r = g.createLinearGradient(x, 0, x + 520, 0);
+    r.addColorStop(0, "rgba(214,255,214,0)"); r.addColorStop(.6, "rgba(214,255,214,.2)"); r.addColorStop(1, "rgba(214,255,214,0)");
+    g.strokeStyle = r; g.lineWidth = 3; g.beginPath();
+    for (let k = 0; k <= 520; k += 26) { const yy = y + Math.sin((x + k) / 120 + i) * 20; k ? g.lineTo(x + k, yy) : g.moveTo(x, yy); }
+    g.stroke();
+  }
+  for (const l of leaves) {
+    l.x += (l.far ? 30 : 58) * l.speed * gust * dt / w;
+    l.y += ((l.far ? 7 : 13) + Math.sin(t * .9 + l.f) * 22) * dt / h;
+    if (l.x > 1.12) { l.x = -.12; l.y = Math.random() * .95; }
+    if (l.y > 1.12) l.y = -.12;
+    const img = LEAF_ART[l.tone][l.far ? 0 : 1], k = l.size / 200;
+    g.save();
+    g.translate(l.x * w, l.y * h);
+    g.rotate(Math.sin(t * .8 * l.speed + l.f) * .7 + .25);
+    g.scale(k, k * (.35 + .65 * Math.abs(Math.cos(t * .55 * l.speed + l.f))));   // flutter: the leaf turns in the air
+    g.globalAlpha = l.far ? .34 : .8;
+    g.drawImage(img, -120, -70);
+    g.restore();
+  }
+}
 let lastFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!isTV() || now - lastFrame < 30) return;        // ~30 frames a second is plenty for a TV browser
   const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
   raceFrame(now);
-  drawAir("outdoor", now, dt); drawAir("cabin", now, dt);
+  drawAir("outdoor", now, dt); drawAir("cabin", now, dt); drawLeaves(now, dt);
 }
 requestAnimationFrame(frame);
 
