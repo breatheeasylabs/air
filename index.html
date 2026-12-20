@@ -305,6 +305,8 @@ function parseTime(s) {
 const fmtTime = d => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 const fmtDay  = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
+// outdoor station as CPCB names it, e.g. "ITO, Delhi - CPCB" -> "ITO"
+const stationName = r => ((r && r.station) || "ITO").split(/, Delhi/)[0].replace(/_/g, " ");
 function paint(key, r) {
   const el = document.getElementById(key), q = s => el.querySelector(s);
   const v = (r && r.aqi != null) ? Math.round(r.aqi) : null;   // the source's own AQI, unchanged
@@ -319,6 +321,7 @@ function paint(key, r) {
     ? (key === "outdoor" ? "Last CPCB reading " : "Monitor offline, last reading ") + (t ? (ageMin > 1440 ? fmtDay(t) : fmtTime(t)) : "")
     : (key === "outdoor" ? "24-hour average, CPCB reading of " + fmtTime(t) : "Live, reading of " + fmtTime(t));
   el.classList.toggle("off", off);
+  if (key === "outdoor") q(".src").textContent = stationName(r) + ", CPCB live feed";
   return { key, v, colour: c[4], off };
 }
 
@@ -610,7 +613,7 @@ async function tick() {
     cab.classList.toggle("show-gain", !!ok);
     document.getElementById("foot").textContent = (DEMO ? "Preview with sample numbers. " : "") +
       (isTV() ? "More moving dots = more PM2.5 in the air. " : "") +
-      "Indian National AQI (CPCB scale). Outdoor: CPCB ITO station, updated hourly. Indoor: VaaYoo monitors, as on the Airveda dashboard.";
+      "Indian National AQI (CPCB scale). Outdoor: " + stationName(s.outdoor) + " station, from CPCB, updated hourly. Indoor: VaaYoo monitors, as on the Airveda dashboard.";
   } catch (e) {
     document.getElementById("foot").textContent = "Reconnecting to the readings…";
   }
