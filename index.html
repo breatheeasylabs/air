@@ -331,9 +331,9 @@ function showValue(key, v) {
 }
 
 // ---- TV motion ----
-// Every 25 s both numbers climb from 0 together: the cabin stops at its reading, Delhi keeps going.
+// Every 60 s both numbers climb from 0 together: the cabin stops at its reading, Delhi keeps going.
 // In between, the numbers on screen are always the real readings.
-const RACE_EVERY = 25000, RACE_MS = 4200;
+const RACE_EVERY = 60000, RACE_MS = 4200;
 const TV = { outdoor: null, cabin: null };
 const air = {};
 let raceStart = null, lastRace = -Infinity;
@@ -465,8 +465,9 @@ function drawLeaves(now, dt) {
     g.restore();
   }
 }
-// ---- The full-screen moment: 12 s, starting 20 s after the last one ended. Real readings only. ----
-const SHOW_GAP = 20000, SHOW_S = 12, WIPE_AT = 4.8, WIPE_S = 1.5;
+// ---- The full-screen moment: 12 s, every 5 minutes. Real readings only. ----
+// Readings stay up 5 minutes between moments; ?gap=20 (seconds) shortens it for a preview.
+const SHOW_GAP = (+new URLSearchParams(location.search).get("gap") || 300) * 1000, SHOW_S = 12, WIPE_AT = 4.8, WIPE_S = 1.5;
 let showStart = null, showEnded = null, dust = [], blown = [];
 const showEl = document.getElementById("show"), showCv = showEl.querySelector("canvas");
 const s1 = showEl.querySelector(".s1"), s2 = showEl.querySelector(".s2");
