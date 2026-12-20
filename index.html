@@ -99,6 +99,39 @@
   .foot { text-align: center; font-size: 14px; color: var(--text-faint); margin-top: 14px; }
   .cta { display: none; }
 
+  canvas.air { display: none; }
+
+  /* TV: two big cards (outdoor, cabin) with moving air */
+  body:not(.phone) #hall { display: none; }
+  body:not(.phone) main { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 36px; }
+  body:not(.phone) .col > canvas.air { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  body:not(.phone) .off canvas.air { opacity: .25; }
+  body:not(.phone) .place { font-size: 40px; }
+  body:not(.phone) .src { font-size: 25px; }
+  body:not(.phone) .col > .cat { position: absolute; top: 40px; right: 44px; margin: 0; font-size: 30px; transition: none; }
+  body:not(.phone) .reading { margin-top: 34px; }
+  body:not(.phone) .num { position: relative; font-size: 300px; letter-spacing: -6px; transition: none;
+    transform-origin: 0 80%; animation: breathe 3.2s ease-in-out infinite; }
+  /* the glow is a second copy of the number; only its opacity moves, which is light work for a TV */
+  body:not(.phone) .num::after { content: attr(data-v); position: absolute; left: 0; top: 0; color: transparent;
+    text-shadow: 0 0 34px var(--c, transparent), 0 0 90px var(--c, transparent);
+    animation: glow 3.2s ease-in-out infinite; }
+  body:not(.phone) .off .num, body:not(.phone) .off .num::after { animation: none; }
+  body:not(.phone) .off .num::after { opacity: 0; }
+  body:not(.phone) .unit { font-size: 32px; }
+  body:not(.phone) .gain { font-size: 30px; }
+  body:not(.phone) .gain b { font-size: 120px; }
+  body:not(.phone) .pm { font-size: 30px; }
+  body:not(.phone) .pm strong { font-size: 52px; }
+  body:not(.phone) .pin { transition: none; }
+  body:not(.phone) .pin i { transition: height .35s ease-out; }
+  body:not(.phone) .pin span { font-size: 25px; }
+  body:not(.phone) .tag { margin-top: 24px; background-size: 200% 100%;
+    background-image: linear-gradient(90deg, var(--accent), var(--leaf), var(--accent)); animation: slide 7s linear infinite; }
+  @keyframes breathe { 50% { transform: scale(1.035); } }
+  @keyframes glow { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
+  @keyframes slide { to { background-position: -200% 0; } }
+
   /* phones: stacked, scrollable, with the next step at the bottom */
   html.phone, body.phone { overflow: auto; cursor: auto; height: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
   .phone #stage { position: static; width: auto; height: auto; transform: none !important; overflow: visible;
@@ -148,7 +181,7 @@
   </header>
 
   <main>
-    <section class="col" id="outdoor">
+    <section class="col" id="outdoor"><canvas class="air" aria-hidden="true"></canvas>
       <div class="place">Outdoor Delhi</div><div class="src">ITO, CPCB station</div>
       <div class="reading"><div class="num">–</div><div class="unit">AQI</div></div>
       <div class="cat">Waiting for data</div>
@@ -160,7 +193,7 @@
       <div class="cat">Waiting for data</div>
       <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
     </section>
-    <section class="col" id="cabin">
+    <section class="col" id="cabin"><canvas class="air" aria-hidden="true"></canvas>
       <div class="place">Inside the VaaYoo PRO1 cabin</div><div class="src">VaaYoo monitor</div>
       <div class="reading"><div class="num">–</div><div class="unit">AQI</div>
         <div class="gain"><b id="gainX">–</b>less PM2.5<br>than outside</div></div>
@@ -249,9 +282,8 @@ function paint(key, r) {
   const c = CATS[catOf(v)], t = parseTime(r.updated);
   const ageMin = t ? (Date.now() - t) / 60000 : Infinity;
   const off = ageMin > STALE_MIN[key];
-  el.style.setProperty("--c", c[4]);
-  q(".num").textContent = v;
-  q(".cat").textContent = c[2];
+  if (isTV()) setTarget(key, v, r.pm25, off);
+  else showValue(key, v);
   q(".pm strong").textContent = r.pm25 != null ? Math.round(r.pm25) : "–";
   q(".note").textContent = off
     ? (key === "outdoor" ? "Last CPCB reading " : "Monitor offline, last reading ") + (t ? (ageMin > 1440 ? fmtDay(t) : fmtTime(t)) : "")
@@ -260,7 +292,109 @@ function paint(key, r) {
   return { key, v, colour: c[4], off };
 }
 
+const isTV = () => !document.body.classList.contains("phone");
+function showValue(key, v) {
+  const el = document.getElementById(key), n = el.querySelector(".num"), c = CATS[catOf(v)];
+  el.style.setProperty("--c", c[4]);
+  n.textContent = v; n.dataset.v = v;
+  el.querySelector(".cat").textContent = c[2];
+}
+
+// ---- TV motion ----
+// Every 25 s both numbers climb from 0 together: the cabin stops at its reading, Delhi keeps going.
+// In between, the numbers on screen are always the real readings.
+const RACE_EVERY = 25000, RACE_MS = 4200;
+const TV = { outdoor: null, cabin: null };
+const air = {};
+let raceStart = null, lastRace = -Infinity;
+
+function setTarget(key, v, pm25, off) {
+  if (!(key in TV)) return;
+  TV[key] = { v, pm25: pm25 || 0, off, shown: TV[key] ? TV[key].shown : null };
+  if (raceStart == null) settle();
+}
+function settle() {
+  for (const k in TV) if (TV[k] && TV[k].shown !== TV[k].v) { TV[k].shown = TV[k].v; showValue(k, TV[k].v); }
+  tvPins();
+}
+const pinEls = {};
+function tvPins() {
+  const box = document.getElementById("pins");
+  const list = Object.keys(TV).filter(k => TV[k] && TV[k].shown != null)
+    .sort((a, b) => TV[a].shown - TV[b].shown || TV[a].v - TV[b].v);
+  let last = -100, level = 0;
+  list.forEach(k => {
+    let el = pinEls[k];
+    if (!el || !el.isConnected) {
+      if (!Object.values(pinEls).some(e => e.isConnected)) box.innerHTML = "";
+      el = pinEls[k] = document.createElement("div"); el.className = "pin"; el.innerHTML = "<span></span><i></i>"; box.append(el);
+    }
+    const x = pos(TV[k].shown); level = x - last < 10 ? level + 1 : 0; last = x;
+    el.style.left = Math.max(x, 4.5) + "%";
+    el.style.opacity = TV[k].off ? .45 : 1;
+    el.style.setProperty("--c", CATS[catOf(TV[k].shown)][4]);
+    el.style.setProperty("--stem", 14 + level * 40 + "px");
+    el.firstChild.textContent = NAMES[k] + " " + TV[k].shown;
+  });
+}
+function raceFrame(now) {
+  const both = TV.outdoor && TV.cabin && !TV.outdoor.off && !TV.cabin.off;
+  if (raceStart == null) {
+    if (!both || now - lastRace < RACE_EVERY) return;
+    raceStart = lastRace = now;
+  }
+  const t = Math.min(1, (now - raceStart) / RACE_MS);
+  if (t >= 1 || !both) { raceStart = null; settle(); return; }
+  const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const front = e * Math.max(TV.outdoor.v, TV.cabin.v);
+  for (const k in TV) {
+    const v = Math.round(Math.min(front, TV[k].v));
+    if (v !== TV[k].shown) { TV[k].shown = v; showValue(k, v); }
+  }
+  tvPins();
+}
+
+// Drifting dust: about 1.6 dots per µg/m³ of PM2.5, same rule for both cards.
+function dot(colour) {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, colour); r.addColorStop(.35, colour); r.addColorStop(1, "transparent");
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
+}
+const sprites = CATS.map(c => dot(c[4]));
+function drawAir(key, now, dt) {
+  const s = TV[key]; if (!s) return;
+  const a = air[key] = air[key] || { cv: document.querySelector("#" + key + " canvas.air"), p: [] };
+  const w = a.cv.clientWidth, h = a.cv.clientHeight; if (!w) return;
+  if (a.cv.width !== w || a.cv.height !== h) { a.cv.width = w; a.cv.height = h; }
+  const want = Math.max(0, Math.min(260, Math.round(s.pm25 * 1.6)));
+  while (a.p.length < want) a.p.push({ x: Math.random() * w, y: Math.random() * h, z: .35 + Math.random() * .65, f: Math.random() * 6.3 });
+  a.p.length = want;
+  const g = a.cv.getContext("2d"), img = sprites[catOf(s.v)];
+  g.clearRect(0, 0, w, h);
+  for (const d of a.p) {
+    d.x += (14 + 34 * d.z) * dt + Math.sin(now / 1700 + d.f) * 14 * dt;
+    d.y += Math.cos(now / 2100 + d.f * 2) * 20 * d.z * dt;
+    if (d.x > w + 16) d.x = -16;
+    if (d.y > h + 16) d.y = -16; else if (d.y < -16) d.y = h + 16;
+    const size = 7 + 15 * d.z;
+    g.globalAlpha = .18 + .4 * d.z * (.75 + .25 * Math.sin(now / 900 + d.f));
+    g.drawImage(img, d.x - size / 2, d.y - size / 2, size, size);
+  }
+  g.globalAlpha = 1;
+}
+let lastFrame = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!isTV() || now - lastFrame < 30) return;        // ~30 frames a second is plenty for a TV browser
+  const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+  raceFrame(now);
+  drawAir("outdoor", now, dt); drawAir("cabin", now, dt);
+}
+requestAnimationFrame(frame);
+
 function drawPins(list) {
+  if (isTV()) return;                                   // the TV moves its own pins
   list = list.filter(Boolean).sort((a, b) => pos(a.v) - pos(b.v));
   let lastPos = -100, level = 0;
   document.getElementById("pins").innerHTML = list.map(p => {
@@ -307,10 +441,11 @@ async function tick() {
     drawPins(got);
     // cabin vs outside: shown only when both readings are current
     const cab = document.getElementById("cabin");
-    const ok = got[0] && got[2] && !got[2].off && s.cabin.pm25 > 0;
+    const ok = got[0] && got[2] && !got[0].off && !got[2].off && s.cabin.pm25 > 0;
     if (ok) document.getElementById("gainX").textContent = Math.round(s.outdoor.pm25 / Math.max(s.cabin.pm25, 1)) + "×";
     cab.classList.toggle("show-gain", !!ok);
     document.getElementById("foot").textContent = (DEMO ? "Preview with sample numbers. " : "") +
+      (isTV() ? "More moving dots = more PM2.5 in the air. " : "") +
       "Indian National AQI (CPCB scale). Outdoor: CPCB ITO station, updated hourly. Indoor: VaaYoo monitors, as on the Airveda dashboard.";
   } catch (e) {
     document.getElementById("foot").textContent = "Reconnecting to the readings…";
