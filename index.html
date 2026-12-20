@@ -149,6 +149,10 @@
   #show .sub { font-size: 72px; font-weight: 800; letter-spacing: -1px; }
   #show .s1 .sub { color: var(--c); }
   #show .big.words { font-size: 290px; letter-spacing: -10px; color: var(--text); margin: 70px 0; }
+  #show .s2 .big:not(.words) { font-size: 480px; margin: 26px 0 22px; }
+  #show .times { font-size: 62px; font-weight: 700; margin-top: 26px; padding: 12px 44px 16px; border-radius: 60px;
+    color: #0b2a22; background: #d9f58a; }
+  #show .times b { font-size: 92px; font-weight: 800; line-height: 1; vertical-align: -8px; }
   #show canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
   /* phones: stacked, scrollable, with the next step at the bottom */
@@ -223,7 +227,7 @@
 
   <div id="show" aria-hidden="true">
     <div class="scene s1"><div class="lead">Delhi’s air outside today</div><div class="big"></div><div class="sub"></div></div>
-    <div class="scene s2"><div class="lead">Inside the VaaYoo PRO1 cabin</div><div class="big"></div><div class="sub">Step in. Feel the difference.</div></div>
+    <div class="scene s2"><div class="lead">Inside the VaaYoo PRO1 cabin</div><div class="big"></div><div class="sub">Step in. Feel the difference.</div><div class="times"></div></div>
     <canvas width="1280" height="720"></canvas>
   </div>
 
@@ -505,7 +509,13 @@ function showFrame(now, dt) {
   else big2.textContent = "Step inside";
   // the cabin is named only once the number has landed on the cabin's own reading
   s2.querySelector(".lead").textContent = landed ? "Inside the VaaYoo PRO1 cabin" : "From Delhi’s air to the cabin’s";
-  s2.querySelector(".sub").textContent = !live ? "Feel the difference for yourself." : landed ? "AQI, " + cat2 + ". Step in and feel it." : "AQI";
+  s2.querySelector(".sub").textContent = !live ? "Feel the difference for yourself." : landed ? "AQI, " + cat2 : "AQI";
+  // same sum as the cabin card: outdoor PM2.5 divided by cabin PM2.5
+  const times = live && c.pm25 > 0 ? Math.round(o.pm25 / Math.max(c.pm25, 1)) : 0, xEl = s2.querySelector(".times");
+  xEl.style.display = times > 1 ? "block" : "none";
+  xEl.innerHTML = `<b>${times}×</b> less PM2.5 than outside`;
+  const pop = clamp01((T - WIPE_AT - 3.2) / .45);
+  xEl.style.opacity = pop; xEl.style.transform = `scale(${.7 + .3 * (1 - Math.pow(1 - pop, 3))})`;
   big2.style.transform = `scale(${1 + clamp01((T - WIPE_AT) / 7) * .06})`;
 
   const g = showCv.getContext("2d"), t = now / 1000, img = sprites[catOf(o.v)];
@@ -524,10 +534,12 @@ function showFrame(now, dt) {
       if (!l.stay) continue;                                                // a few leaves stay and float
       l.x += 62 * (.6 + l.k) * dt; if (l.x > 1340) l.x = -60;
       x = l.x; spin = Math.sin(t * .9 + l.f) * .8;
+      const overText = x > 270 && x < 1010 && (y > 440 || y < 225);        // fade near the words so they stay readable
+      l.a = (l.a ?? 1) + ((overText ? .12 : 1) - (l.a ?? 1)) * Math.min(1, dt * 5);
     }
     g.save(); g.translate(x, y); g.rotate(spin);
     g.scale(l.k, l.k * (.35 + .65 * Math.abs(Math.cos(t * 1.1 + l.f))));
-    g.globalAlpha = w >= 1 ? .8 * clamp01((T - WIPE_AT - WIPE_S) / .8) : .92;
+    g.globalAlpha = w >= 1 ? .8 * l.a * clamp01((T - WIPE_AT - WIPE_S) / .8) : .92;
     g.drawImage(LEAF_ART[l.tone][1], -120, -70); g.restore();
   }
   g.globalAlpha = 1;
