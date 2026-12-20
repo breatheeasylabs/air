@@ -1,0 +1,21 @@
+name: Stall TV check
+# Every 20 minutes until 7 PM India time on 20 Dec 2026. A failed run makes GitHub email the repo owner.
+on:
+  schedule:
+    - cron: "7,27,47 5-13 20 12 *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'breatheeasylabs/air'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the page, readings and cabin monitor
+        run: |
+          if [ "$(date -u +%Y%m%d%H%M)" -gt 202612201330 ]; then echo "Event over"; exit 0; fi
+          python3 -I check.py && exit 0
+          echo "Problem seen, checking again in 2 minutes"; sleep 120
+          python3 -I check.py
