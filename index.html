@@ -135,6 +135,22 @@
   @keyframes glow { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
   @keyframes slide { to { background-position: -200% 0; } }
 
+  /* TV: the full-screen moment (dust storm, then a green wind clears it) */
+  #show { display: none; }
+  body:not(.phone) header { position: relative; z-index: 6; }
+  body:not(.phone) #show.on { display: block; position: absolute; inset: 0; z-index: 5; opacity: 0; }
+  #show .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding-top: 110px; text-align: center; }
+  #show .s1 { background: radial-gradient(1300px 900px at 50% 58%, color-mix(in oklab, var(--c) 42%, #14090b) 0%, #14090b 100%); }
+  #show .s2 { background: radial-gradient(1500px 1000px at 72% 18%, #37904f 0%, #17553a 45%, #0b2a22 100%); }
+  #show .lead { font-size: 68px; font-weight: 700; letter-spacing: -1px; }
+  #show .big { font-size: 600px; font-weight: 800; line-height: .84; letter-spacing: -14px; margin: 34px 0 30px;
+    font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 0 80px color-mix(in oklab, var(--c) 55%, transparent); }
+  #show .sub { font-size: 72px; font-weight: 800; letter-spacing: -1px; }
+  #show .s1 .sub { color: var(--c); }
+  #show .big.words { font-size: 290px; letter-spacing: -10px; color: var(--text); margin: 70px 0; }
+  #show canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
   /* phones: stacked, scrollable, with the next step at the bottom */
   html.phone, body.phone { overflow: auto; cursor: auto; height: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
   .phone #stage { position: static; width: auto; height: auto; transform: none !important; overflow: visible;
@@ -204,6 +220,12 @@
       <div class="pm">PM2.5 <strong>–</strong> µg/m³</div><div class="note">&nbsp;</div>
     </section>
   </main>
+
+  <div id="show" aria-hidden="true">
+    <div class="scene s1"><div class="lead">Delhi’s air outside today</div><div class="big"></div><div class="sub"></div></div>
+    <div class="scene s2"><div class="lead">Inside the VaaYoo PRO1 cabin</div><div class="big"></div><div class="sub">Step in. Feel the difference.</div></div>
+    <canvas width="1280" height="720"></canvas>
+  </div>
 
   <div class="scale" aria-hidden="true">
     <div class="pins" id="pins"></div>
@@ -362,7 +384,7 @@ function raceFrame(now) {
 function dot(colour) {
   const c = document.createElement("canvas"); c.width = c.height = 32;
   const g = c.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  r.addColorStop(0, colour); r.addColorStop(.35, colour); r.addColorStop(1, "transparent");
+  r.addColorStop(0, colour); r.addColorStop(.35, colour); r.addColorStop(1, colour + "00");
   g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
 }
 const sprites = CATS.map(c => dot(c[4]));
@@ -439,11 +461,84 @@ function drawLeaves(now, dt) {
     g.restore();
   }
 }
+// ---- The full-screen moment: 12 s, starting 20 s after the last one ended. Real readings only. ----
+const SHOW_GAP = 20000, SHOW_S = 12, WIPE_AT = 4.8, WIPE_S = 1.5;
+let showStart = null, showEnded = null, dust = [], blown = [];
+const showEl = document.getElementById("show"), showCv = showEl.querySelector("canvas");
+const s1 = showEl.querySelector(".s1"), s2 = showEl.querySelector(".s2");
+const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+function setBig(scene, v) {
+  const c = CATS[catOf(v)]; scene.style.setProperty("--c", c[4]); scene.querySelector(".big").textContent = v; return c[2];
+}
+// returns true while the moment is on screen
+function showFrame(now, dt) {
+  const o = TV.outdoor, c = TV.cabin;
+  if (showEnded == null) showEnded = now;
+  if (showStart == null) {
+    if (raceStart != null || now - showEnded < SHOW_GAP || !o || o.off || (c && !c.off && c.v >= o.v)) return false;
+    showStart = now;
+    dust = Array.from({ length: Math.min(620, Math.round(o.pm25 * 3.4)) }, () => ({ x: Math.random() * 1280, y: Math.random() * 720, z: Math.random(), f: Math.random() * 6.3 }));
+    blown = Array.from({ length: 46 }, (_, i) => ({ lag: Math.random() * 420, y: Math.random() * 720, tone: i % 3, k: .22 + Math.random() * .42, f: Math.random() * 6.3, stay: i < 15, x: Math.random() * 1280 }));
+    showEl.classList.add("on");
+  }
+  const T = (now - showStart) / 1000;
+  if (T >= SHOW_S || !o) {
+    showStart = null; showEnded = now; lastRace = -Infinity;             // the cards come back and climb again
+    showEl.classList.remove("on"); return false;
+  }
+  showEl.style.opacity = Math.min(clamp01(T / .6), clamp01((SHOW_S - T) / .6));
+
+  // scene 1: Delhi's number climbs inside the dust
+  s1.querySelector(".sub").textContent = "AQI, " + setBig(s1, Math.round(o.v * ease(clamp01(T / 2.4))));
+  s1.querySelector(".big").style.transform = `scale(${1 + T * .016})`;
+  // the green wind crosses from left to right
+  const w = ease(clamp01((T - WIPE_AT) / WIPE_S)), edge = -260 + w * 1800;   // in 1280-wide canvas units
+  const px = edge / 1280 * 100;
+  s2.style.clipPath = `polygon(-1% 0, ${px + 9}% 0, ${px - 9}% 100%, -1% 100%)`;
+  // scene 2: the number falls from Delhi's reading to the cabin's
+  const big2 = s2.querySelector(".big"), live = c && !c.off;
+  big2.classList.toggle("words", !live);
+  const fall = clamp01((T - WIPE_AT - .9) / 2.2), landed = !live || fall === 1;
+  let cat2 = "";
+  if (live) cat2 = setBig(s2, Math.round(o.v + (c.v - o.v) * ease(fall)));
+  else big2.textContent = "Step inside";
+  // the cabin is named only once the number has landed on the cabin's own reading
+  s2.querySelector(".lead").textContent = landed ? "Inside the VaaYoo PRO1 cabin" : "From Delhi’s air to the cabin’s";
+  s2.querySelector(".sub").textContent = !live ? "Feel the difference for yourself." : landed ? "AQI, " + cat2 + ". Step in and feel it." : "AQI";
+  big2.style.transform = `scale(${1 + clamp01((T - WIPE_AT) / 7) * .06})`;
+
+  const g = showCv.getContext("2d"), t = now / 1000, img = sprites[catOf(o.v)];
+  g.clearRect(0, 0, 1280, 720);
+  if (w < 1) for (const d of dust) {
+    d.x += (70 + 190 * d.z) * dt; d.y += Math.sin(t * 1.4 + d.f) * 46 * dt;
+    if (d.x > 1300 && w === 0) { d.x = -20; d.y = Math.random() * 720; }
+    const front = edge + 115 * (1 - d.y / 360);
+    if (d.x < front + 30) d.x = front + 30 + Math.random() * 90;             // swept along by the wind
+    const z = 5 + 20 * d.z * d.z;
+    g.globalAlpha = .22 + .5 * d.z; g.drawImage(img, d.x - z / 2, d.y - z / 2, z, z);
+  }
+  if (T > WIPE_AT) for (const l of blown) {
+    let x = edge + 60 - l.lag, y = l.y + Math.sin(t * 2.4 + l.f) * 34, spin = t * 3 + l.f;
+    if (w >= 1) {
+      if (!l.stay) continue;                                                // a few leaves stay and float
+      l.x += 62 * (.6 + l.k) * dt; if (l.x > 1340) l.x = -60;
+      x = l.x; spin = Math.sin(t * .9 + l.f) * .8;
+    }
+    g.save(); g.translate(x, y); g.rotate(spin);
+    g.scale(l.k, l.k * (.35 + .65 * Math.abs(Math.cos(t * 1.1 + l.f))));
+    g.globalAlpha = w >= 1 ? .8 * clamp01((T - WIPE_AT - WIPE_S) / .8) : .92;
+    g.drawImage(LEAF_ART[l.tone][1], -120, -70); g.restore();
+  }
+  g.globalAlpha = 1;
+  return true;
+}
 let lastFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!isTV() || now - lastFrame < 30) return;        // ~30 frames a second is plenty for a TV browser
   const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (showFrame(now, dt)) return;
   raceFrame(now);
   drawAir("outdoor", now, dt); drawAir("cabin", now, dt); drawLeaves(now, dt);
 }
