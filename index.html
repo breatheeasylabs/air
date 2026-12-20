@@ -225,6 +225,7 @@ const LIVE_URL = "https://stall-aqi-60085775563.development.catalystserverless.i
 const SITE_VISIT_URL = "https://forms.zohopublic.in/breatheeasyconsultantspvtltd1/form/ContactUs2/formperma/FsbwiGGn2R6GzXBmOzX9sbQEnfjDVx2vtNveg6ia_i8";
 const SRC = new URLSearchParams(location.search).get("src") || "direct";
 const DEMO = new URLSearchParams(location.search).has("demo");
+const DEMO_OFF = new URLSearchParams(location.search).get("demo") === "off";   // preview with the cabin monitor offline
 
 function fit() {
   const phone = innerWidth < 900 || innerHeight > innerWidth;
@@ -338,16 +339,16 @@ function tvPins() {
   });
 }
 function raceFrame(now) {
-  const both = TV.outdoor && TV.cabin && !TV.outdoor.off && !TV.cabin.off;
+  const runners = Object.keys(TV).filter(k => TV[k] && !TV[k].off);   // an offline monitor sits the climb out
   if (raceStart == null) {
-    if (!both || now - lastRace < RACE_EVERY) return;
+    if (!runners.length || now - lastRace < RACE_EVERY) return;
     raceStart = lastRace = now;
   }
   const t = Math.min(1, (now - raceStart) / RACE_MS);
-  if (t >= 1 || !both) { raceStart = null; settle(); return; }
+  if (t >= 1 || !runners.length) { raceStart = null; settle(); return; }
   const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  const front = e * Math.max(TV.outdoor.v, TV.cabin.v);
-  for (const k in TV) {
+  const front = e * Math.max(...runners.map(k => TV[k].v));
+  for (const k of runners) {
     const v = Math.round(Math.min(front, TV[k].v));
     if (v !== TV[k].shown) { TV[k].shown = v; showValue(k, v); }
   }
@@ -412,7 +413,7 @@ function sample() {
   const ts = `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:00`;
   const hr = `${p(now.getDate())}-${p(now.getMonth()+1)}-${now.getFullYear()} ${p(now.getHours())}:00:00`;
   const u = now.toISOString().replace("T", " ").slice(0, 19);
-  return { outdoor: { aqi: 301, pm25: 121, updated: hr }, hall: { aqi: 97, pm25: 58, updated: u }, cabin: { aqi: 13, pm25: 8, updated: u } };
+  return { outdoor: { aqi: 301, pm25: 121, updated: hr }, hall: { aqi: 97, pm25: 58, updated: u }, cabin: { aqi: 13, pm25: 8, updated: DEMO_OFF ? "2026-12-01 08:00:00" : u } };
 }
 
 async function tick() {
